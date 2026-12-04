@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
@@ -21,7 +20,7 @@ class NavigationTest {
     @Test
     fun welcomeShowsAppTitleAndButtons() {
         compose.setContent { NTWelcomeLoginScreenTheme { WelcomeScreen(onLoginClick = {}, onRegisterClick = {}) } }
-        compose.onNodeWithContentDescription("Nourish for Two").assertIsDisplayed()
+        compose.onNodeWithText("Nourish for Two").assertIsDisplayed()
         compose.onNodeWithText("Healthy Moms, Healthy Families.").assertIsDisplayed()
         compose.onNodeWithText("Login").assertIsDisplayed()
         compose.onNodeWithText("Register").assertIsDisplayed()

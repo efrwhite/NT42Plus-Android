@@ -38,6 +38,9 @@ import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.nt42ViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+
 
 // Approximate colors from the Figma screenshot.
 private val cream = Color(0xFFF7F0EA)
@@ -160,6 +163,9 @@ fun SplashScreen() {
     }
 }
 
+val almarai = FontFamily(Font(R.font.almarai_bold, FontWeight.Bold))
+val baloo = FontFamily(Font(R.font.baloo_tamma_bold, FontWeight.Bold))
+
 @Composable
 fun WelcomeScreen(
     onLoginClick: () -> Unit,
@@ -177,33 +183,48 @@ fun WelcomeScreen(
         Image(
             painter = painterResource(R.drawable.nt_logo),
             contentDescription = "Nourish for Two logo",
-            modifier = Modifier.size(200.dp)
+            modifier = Modifier.size(235.dp)
         )
 
         Spacer(modifier = Modifier.weight(0.6f))
 
-        AppTitle()
+        Text(
+            text = "Nourish for Two",
+            color = Color(0xFF97404C),
+            fontFamily = baloo,
+            fontSize = 44.sp,
+            lineHeight = 36.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(0.dp))
 
         Text(
             text = "Healthy Moms, Healthy Families.",
             color = roseButton,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = almarai,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y=(-16).dp)
+
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Nutrition Support  ○  Resources  ○  Community  ○  Education",
+            text = "Nutrition Support  •  Resources  •  Community  •  Education",
             color = pillarRose,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = almarai,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y=(-19).dp)
         )
 
         Spacer(modifier = Modifier.weight(2f))
@@ -246,7 +267,7 @@ fun AppTitle() {
         painter = painterResource(R.drawable.nt_title),
         contentDescription = "Nourish for Two",
         contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth(0.82f)
+        modifier = Modifier.fillMaxWidth(0.95f)
     )
 }
 

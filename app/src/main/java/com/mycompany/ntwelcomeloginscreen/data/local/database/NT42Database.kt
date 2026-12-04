@@ -64,7 +64,7 @@ import com.mycompany.ntwelcomeloginscreen.data.local.entity.TriviaScoreEntity
         TriviaResponseEntity::class,
         TriviaScoreEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NT42Database : RoomDatabase() {

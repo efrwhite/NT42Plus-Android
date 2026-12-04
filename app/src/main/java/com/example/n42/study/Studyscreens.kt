@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,14 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AssignmentTurnedIn
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,10 +44,10 @@ import androidx.compose.ui.unit.sp
 
 //Title and subtitle at the top of a screen
 @Composable
-fun StudyHeader(title: String, subtitle: String){
+fun StudyHeader(title: String, subtitle: String) {
     val colors = studyColors()
 
-    Column(modifier = Modifier.fillMaxWidth()){
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
             modifier = Modifier.padding(start = 40.dp, top = 24.dp),
@@ -65,7 +66,7 @@ fun StudyHeader(title: String, subtitle: String){
         Spacer(modifier = Modifier.height(20.dp))
         //divider line
         Box(
-            modifier= Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
                 .background(colors.divider)
@@ -73,204 +74,212 @@ fun StudyHeader(title: String, subtitle: String){
     }
 }
 
-//a full screen page with a back button, used by both detail pages
+//a full screen page with a back button, used by the detail pages
 @Composable
-fun DetailPage(onBackClick: () -> Unit, content: @Composable () -> Unit){
+fun DetailPage(onBackClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = studyColors()
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 25.dp)
-    )
-    {
-        TextButton(onClick = onBackClick){
+    ) {
+        TextButton(onClick = onBackClick) {
             Text("← Back", color = colors.screenTitle, fontSize = 16.sp)
         }
         content()
-        Spacer(modifier=Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }
 
-//Reminders
-fun iconFor(type: ReminderType): ImageVector{
-    return when(type){
-        ReminderType.WeeklySurvey -> Icons.Outlined.AssignmentTurnedIn
-        ReminderType.CookingClass -> Icons.Outlined.Restaurant
-        ReminderType.Appointment -> Icons.Outlined.CalendarMonth
-        ReminderType.StudyEvent -> Icons.Outlined.HourglassEmpty
+/** Rose pill button used across the study screens. */
+@Composable
+fun StudyButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val colors = studyColors()
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 44.dp),
+        shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.tile, contentColor = colors.onTile)
+    ) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
-//Reminders list screen
+// ---------------- Reminders ----------------
+
+/**
+ * Reminders tab: Weekly Check-In, Vitamin Reminder and Week X Delivery Info.
+ * All text comes from Room through RemindersViewModel.
+ */
 @Composable
 fun RemindersScreen(
-    onReminderClick: (Reminder) -> Unit,
+    state: RemindersUiState,
+    onCheckInClick: () -> Unit,
+    onMarkVitaminTaken: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val reminders = remember { getReminders() }
+    val colors = studyColors()
 
-    Column(modifier.fillMaxSize().background(studyColors().background)) {
+    Column(modifier.fillMaxSize().background(colors.background)) {
         StudyHeader(title = "Reminders", subtitle = "Sent by the study team")
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 25.dp, vertical = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(40.dp)
-        )
-        {
-            items(reminders) { reminder -> ReminderRow(
-                reminder = reminder,
-                onClick = {onReminderClick(reminder)}
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 25.dp, vertical = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            when {
+                state.isLoading -> Text("Loading…", color = colors.subtitle, fontSize = 16.sp)
+
+                !state.checkInAvailable && !state.hasDelivery && state.vitaminSubtitle.isEmpty() ->
+                    Text("No reminders right now.", color = colors.subtitle, fontSize = 16.sp)
+
+                else -> {
+                    if (state.checkInAvailable) {
+                        ReminderCard(
+                            icon = Icons.Outlined.AssignmentTurnedIn,
+                            title = state.checkInTitle,
+                            subtitle = state.checkInSubtitle,
+                            onClick = if (state.checkInCompleted) null else onCheckInClick
+                        ) {
+                            if (state.checkInCompleted) {
+                                Text("✓ Completed", color = colors.tile, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Text("Tap to start  →", color = colors.tile, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    ReminderCard(
+                        icon = Icons.Outlined.Medication,
+                        title = state.vitaminTitle,
+                        subtitle = state.vitaminSubtitle,
+                        onClick = null
+                    ) {
+                        if (state.vitaminTakenToday) {
+                            Text("✓ Taken Today", color = colors.tile, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            StudyButton(text = "Mark as Taken", onClick = onMarkVitaminTaken)
+                        }
+                    }
+
+                    if (state.hasDelivery) {
+                        ReminderCard(
+                            icon = Icons.Outlined.LocalShipping,
+                            title = state.deliveryTitle,
+                            subtitle = state.deliveryDate,
+                            onClick = null
+                        ) {
+                            Text(state.deliveryTime, color = colors.cardTitle, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+/** White card with the rose tile icon on the left (same look as the original reminder rows). */
 @Composable
-fun ReminderRow(reminder: Reminder, onClick: () -> Unit){
+fun ReminderCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)?,
+    footer: @Composable () -> Unit = {}
+) {
     val colors = studyColors()
     val shape = RoundedCornerShape(15.dp)
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(90.dp)
+            .heightIn(min = 90.dp)
             .clip(shape)
             .background(colors.card)
-            .border(1.dp, colors.cardBorder,shape)
-            .clickable(onClick = onClick)
+            .border(1.dp, colors.cardBorder, shape)
+            .then(clickModifier)
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically
-    )
-    {
-        Box(
-            modifier= Modifier
-                .size(80.dp)
-                .background(colors.tile, RoundedCornerShape(20.dp)),
-            contentAlignment = Alignment.Center
-        )
-        {
-            Icon(
-                imageVector = iconFor(reminder.type),
-                contentDescription = reminder.type.label,
-                tint = colors.onTile,
-                modifier = Modifier.size(30.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(24.dp))
-
-        Column{
-            Text(
-                text = reminder.title,
-                color = colors.cardTitle,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = reminder.subtitle,
-                color = colors.subtitle,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-//the page you see after clicking a reminder
-@Composable
-fun ReminderDetailScreen(reminder: Reminder, onBackClick: () -> Unit){
-    val colors = studyColors()
-
-    DetailPage(onBackClick = onBackClick){
+    ) {
         Box(
             modifier = Modifier
                 .size(80.dp)
                 .background(colors.tile, RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center
-        )
-        {
-            Icon(
-                imageVector = iconFor(reminder.type),
-                contentDescription = null,
-                tint = colors.onTile,
-                modifier = Modifier.size(30.dp)
-            )
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = colors.onTile, modifier = Modifier.size(30.dp))
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.width(20.dp))
 
-        Text(reminder.type.label, color = colors.subtitle, fontSize = 14.sp)
-        Text(
-            text = reminder.title,
-            color = colors.screenTitle,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        DetailLine(label = "When", value = reminder.whenText)
-        DetailLine(label = "Where", value = reminder.where)
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = reminder.details,
-            color = colors.bodyText,
-            fontSize = 16.sp
-        )
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(
+                text = title,
+                color = colors.cardTitle,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotEmpty()) {
+                Text(text = subtitle, color = colors.subtitle, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            footer()
+        }
     }
 }
 
-@Composable
-private fun DetailLine(label: String, value: String){
-    val colors = studyColors()
+// ---------------- Tips ----------------
 
-    Column(modifier = Modifier.padding(bottom = 12.dp)){
-        Text(label,color = colors.subtitle, fontSize = 14.sp)
-        Text(value, color = colors.bodyText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-//Tips list screen
+//Tips list screen. Tips come from Room through TipsViewModel.
 @Composable
 fun TipsScreen(
-    onTipClick: (Tip) -> Unit,
+    tips: List<TipUi>,
+    onTipClick: (TipUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tips = remember { getTips() }
+    val colors = studyColors()
 
-    Column(modifier.fillMaxSize().background(studyColors().background)) {
+    Column(modifier.fillMaxSize().background(colors.background)) {
         StudyHeader(title = "Weekly Tips", subtitle = "From the Research Team")
+
+        if (tips.isEmpty()) {
+            Text(
+                "No tips yet.",
+                color = colors.subtitle,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(25.dp)
+            )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 25.dp, vertical = 30.dp),
             verticalArrangement = Arrangement.spacedBy(15.dp)
-        )
-        {
-            items(tips){
-                tip -> TipCard(
-                    tip = tip,
-                    onClick = {onTipClick(tip)}
-                )
+        ) {
+            items(tips, key = { it.id }) { tip ->
+                TipCard(tip = tip, onClick = { onTipClick(tip) })
             }
         }
     }
 }
 
-
 @Composable
-fun TipCard(tip: Tip, onClick: () -> Unit){
+fun TipCard(tip: TipUi, onClick: () -> Unit) {
     val colors = studyColors()
     val shape = RoundedCornerShape(15.dp)
 
@@ -283,8 +292,7 @@ fun TipCard(tip: Tip, onClick: () -> Unit){
             .background(colors.tipCard)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp)
-    )
-    {
+    ) {
         Text(
             text = tip.title,
             color = colors.onTipCard,
@@ -305,110 +313,46 @@ fun TipCard(tip: Tip, onClick: () -> Unit){
     }
 }
 
-//the page you see after tapping a tip. Recipes also show ingredients and steps
+//the page you see after tapping a tip
 @Composable
-fun TipDetailScreen(tip: Tip, onBackClick: () -> Unit){
+fun TipDetailScreen(tip: TipUi, onBackClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = studyColors()
 
-    DetailPage(onBackClick = onBackClick){
-        Text(tip.type.label, color = colors.subtitle, fontSize = 14.sp)
+    DetailPage(onBackClick = onBackClick, modifier = modifier) {
+        Text("Week ${tip.releaseWeek}", color = colors.subtitle, fontSize = 14.sp)
         Text(
             text = tip.title,
             color = colors.screenTitle,
             fontSize = 28.sp,
             fontWeight = FontWeight.Medium
         )
-
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(text = tip.summary, color = colors.subtitle, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = tip.body,
-            color = colors.bodyText,
-            fontSize = 16.sp
-        )
-
-        //only recipes have ingredients
-        if(tip.ingredients.isNotEmpty()){
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Ingredients",
-                color = colors.screenTitle,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            for(ingredient in tip.ingredients){
-                Text(
-                    text = "•  " + ingredient,
-                    color = colors.bodyText,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-            }
-        }
-
-        //only recipes have steps
-        if(tip.steps.isNotEmpty()){
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Steps",
-                color = colors.screenTitle,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            tip.steps.forEachIndexed{
-                index, step -> Text(
-                    text = "${index+1}. " + step,
-                    color = colors.bodyText,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-        }
+        Text(text = tip.body, color = colors.bodyText, fontSize = 16.sp, lineHeight = 24.sp)
     }
 }
 
-
-//Previews
-//Light and dark versions of each screen
-@Preview(showBackground = true, widthDp = 390, heightDp = 700)
-@Composable
-fun RemindersPreviewLight(){
-    Box(modifier = Modifier.fillMaxSize().background(LightStudyColors.background)){
-        RemindersScreen(onReminderClick = {})
-    }
-}
-
-@Preview(
-    showBackground = true, widthDp = 390, heightDp = 700,
-    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES
+//Previews use made-up state only; the app itself reads from Room.
+private val previewReminders = RemindersUiState(
+    isLoading = false, studyWeek = 10, checkInAvailable = true,
+    checkInTitle = "Weekly check-in is open", checkInSubtitle = "Your Week 10 check-in is ready",
+    vitaminTitle = "Vitamin Reminder", vitaminSubtitle = "Don't forget today's dose",
+    hasDelivery = true, deliveryTitle = "Week 10 Delivery Info",
+    deliveryDate = "Thursday, December 3", deliveryTime = "10:00 AM"
 )
 
+@Preview(showBackground = true, widthDp = 390, heightDp = 760)
 @Composable
-fun RemindersPreviewDark(){
-    Box(modifier = Modifier.fillMaxSize().background(DarkStudyColors.background)){
-        RemindersScreen(onReminderClick = {})
-    }
+fun RemindersPreview() {
+    RemindersScreen(state = previewReminders, onCheckInClick = {}, onMarkVitaminTaken = {})
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 700)
-
 @Composable
-fun TipsPreviewLight(){
-    Box(modifier = Modifier.fillMaxSize().background(LightStudyColors.background)){
-        TipsScreen(onTipClick = {})
-    }
-}
-
-@Preview(
-    showBackground = true, widthDp = 390, heightDp = 700,
-    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES
-)
-
-@Composable
-fun TipsPreviewDark(){
-    Box(modifier = Modifier.fillMaxSize().background(DarkStudyColors.background)){
-        TipsScreen(onTipClick = {})
-    }
+fun TipsPreview() {
+    TipsScreen(
+        tips = listOf(TipUi("1", "Overnight oats", "A no-cook breakfast you make the night before.", "", 8)),
+        onTipClick = {}
+    )
 }

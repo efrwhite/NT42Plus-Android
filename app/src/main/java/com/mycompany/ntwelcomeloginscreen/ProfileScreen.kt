@@ -24,16 +24,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
 
-/** Sample participant data for the UI preview; replace with account data when connected. */
-data class ParticipantProfile(
-    val name: String = "Anush Pradhan",
-    val participantId: String = "N42-6767"
-)
-
+/**
+ * Profile tab. [name] and [email] are the logged-in participant, loaded from Room by ProfileViewModel.
+ * Participant ID, Study week and Settings were removed for the Dec 4 version.
+ */
 @Composable
 fun ProfileScreen(
+    name: String,
+    email: String,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    participant: ParticipantProfile = ParticipantProfile(),
     darkTheme: Boolean = isSystemInDarkTheme()
 ) {
     val background = if (darkTheme) Color(0xFF211B1D) else Color(0xFFF7F0EA)
@@ -42,7 +42,7 @@ fun ProfileScreen(
     val secondary = if (darkTheme) Color(0xFFB6BEC9) else Color(0xFF7B8A9E)
     val border = if (darkTheme) Color(0xFF986476) else Color(0xFFE9A8BC)
     var openSection by rememberSaveable { mutableStateOf<String?>(null) }
-    val sections = listOf("Study week", "Community guidelines", "Contact study team", "Settings")
+    val sections = listOf("Community guidelines", "Contact study team")
 
     Column(
         modifier.fillMaxSize().background(background).verticalScroll(rememberScrollState())
@@ -66,13 +66,13 @@ fun ProfileScreen(
                         color = Color(0xFFF3A51F), border = BorderStroke(1.dp, Color(0xFF7D4057))
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(participant.name.trim().take(1).uppercase(), color = Color.Black, fontSize = 34.sp)
+                            Text(name.trim().take(1).uppercase(), color = Color.Black, fontSize = 34.sp)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(participant.name, color = text, fontSize = 18.sp,
+                    Text(name, color = text, fontSize = 18.sp,
                         fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-                    Text("Participant ID : ${participant.participantId}", color = text,
+                    Text(email, color = secondary,
                         fontSize = 14.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                 }
@@ -90,6 +90,13 @@ fun ProfileScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = onLogout,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, border)
+            ) { Text("Log out", color = text, fontSize = 16.sp) }
         }
     }
 
@@ -99,10 +106,8 @@ fun ProfileScreen(
             title = { Text(section) },
             text = {
                 Text(when (section) {
-                    "Study week" -> "Study progress and your current study week will appear here once study data is connected."
                     "Community guidelines" -> "The approved community guidelines will appear here once provided by the study team."
-                    "Contact study team" -> "Study team contact details will appear here once provided."
-                    else -> "Account settings will be available once accounts are connected."
+                    else -> "Study team contact details will appear here once provided."
                 })
             },
             confirmButton = { TextButton(onClick = { openSection = null }) { Text("Close") } }
@@ -113,11 +118,11 @@ fun ProfileScreen(
 @Preview(showBackground = true, widthDp = 390, heightDp = 740)
 @Composable
 private fun ProfileLightPreview() {
-    NTWelcomeLoginScreenTheme(darkTheme = false) { ProfileScreen(darkTheme = false) }
+    NTWelcomeLoginScreenTheme(darkTheme = false) { ProfileScreen(name = "Preview Name", email = "preview@example.com", onLogout = {}, darkTheme = false) }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 740)
 @Composable
 private fun ProfileDarkPreview() {
-    NTWelcomeLoginScreenTheme(darkTheme = true) { ProfileScreen(darkTheme = true) }
+    NTWelcomeLoginScreenTheme(darkTheme = true) { ProfileScreen(name = "Preview Name", email = "preview@example.com", onLogout = {}, darkTheme = true) }
 }

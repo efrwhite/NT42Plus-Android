@@ -8,59 +8,50 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
+/** UI checks that don't need the database. NT42RepositoryTest covers the data side. */
 class NavigationTest {
     @get:Rule
     val compose = createComposeRule()
 
     @Test
-    fun profileMenuOpensAndClosesEachSection() {
-        compose.setContent { NTWelcomeLoginScreenTheme { ProfileScreen() } }
-        listOf("Study week", "Community guidelines", "Contact study team", "Settings").forEach { section ->
+    fun welcomeShowsAppTitleAndButtons() {
+        compose.setContent { NTWelcomeLoginScreenTheme { WelcomeScreen(onLoginClick = {}, onRegisterClick = {}) } }
+        compose.onNodeWithText("Nourish for Two").assertIsDisplayed()
+        compose.onNodeWithText("Healthy Moms, Healthy Families.").assertIsDisplayed()
+        compose.onNodeWithText("Login").assertIsDisplayed()
+        compose.onNodeWithText("Register").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileShowsAccountAndOnlyTheKeptSections() {
+        compose.setContent {
+            NTWelcomeLoginScreenTheme {
+                ProfileScreen(name = "Ved Sabanayagam", email = "ved@example.com", onLogout = {})
+            }
+        }
+        compose.onNodeWithText("Ved Sabanayagam").assertIsDisplayed()
+        compose.onNodeWithText("ved@example.com").assertIsDisplayed()
+        listOf("Community guidelines", "Contact study team").forEach { section ->
             compose.onNodeWithText(section).performClick()
             compose.onNodeWithText("Close").assertIsDisplayed().performClick()
-            compose.onNodeWithText("Participant ID : N42-6767").assertIsDisplayed()
         }
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        compose.onNodeWithText("Study week").assertDoesNotExist()
     }
 
     @Test
-    fun previewOpensEveryDestinationAndReturnsToWelcome() {
-        compose.setContent { NTWelcomeLoginScreenTheme { WelcomeLoginApp() } }
-        compose.onNodeWithText("Preview app").performClick()
-        AppTab.entries.forEach { tab ->
-            compose.onNode(hasText(tab.label) and isSelectable()).performClick().assertIsSelected()
-            val message = when (tab) {
-                AppTab.Profile -> "Anush Pradhan"
-                AppTab.Reminders -> "Sent by the study team"
-                AppTab.Chat -> "Chat will be available here once messaging is connected."
-                AppTab.Tips -> "Weekly Tips"
-                AppTab.Trivia -> "Trivia will be available here once questions are added."
-            }
-            compose.onNodeWithText(message).assertIsDisplayed()
+    fun bottomNavigationHasFiveTabsInOrder() {
+        var selected = AppTab.Reminders
+        compose.setContent {
+            NTWelcomeLoginScreenTheme { AppNavigationBar(selectedTab = selected, onTabSelected = { selected = it }) }
         }
-        compose.onNodeWithText("Exit preview").performClick()
-        compose.onNodeWithText("Preview app").assertIsDisplayed()
-    }
-
-    @Test
-    fun reminderAndRecipeDetailsReturnToTheirLists() {
-        compose.setContent { NTWelcomeLoginScreenTheme { WelcomeLoginApp() } }
-        compose.onNodeWithText("Preview app").performClick()
-
-        compose.onNode(hasText("Reminders") and isSelectable()).performClick()
-        compose.onNodeWithText("Weekly check-in is open").performClick()
-        compose.onNodeWithText("When").assertIsDisplayed()
-        compose.onNodeWithText("← Back").performClick()
+        assertEquals(listOf("Profile", "Reminders", "Chat", "Tips", "Trivia"), AppTab.entries.map { it.label })
         compose.onNode(hasText("Reminders") and isSelectable()).assertIsSelected()
-        compose.onNodeWithText("Weekly check-in is open").assertIsDisplayed()
-
-        compose.onNode(hasText("Tips") and isSelectable()).performClick()
-        compose.onNodeWithText("Overnight oats").performClick()
-        compose.onNodeWithText("Ingredients").assertIsDisplayed()
-        compose.onNodeWithText("← Back").performClick()
-        compose.onNode(hasText("Tips") and isSelectable()).assertIsSelected()
-        compose.onNodeWithText("Weekly Tips").assertIsDisplayed()
+        compose.onNode(hasText("Trivia") and isSelectable()).performClick()
+        assertEquals(AppTab.Trivia, selected)
     }
 }

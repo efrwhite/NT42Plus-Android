@@ -17,11 +17,22 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 
-/** NT & NT+ "Register" screen (Figma frame "NT 3"). No real account creation. */
+/**
+ * NT & NT+ "Register" screen (Figma frame "NT 3").
+ *
+ * [onCreateAccount] saves the account in Room (via AuthViewModel -> NT42Repository).
+ * It returns null when the account was created, or an error message to show.
+ * After success the screen confirms it and offers "Continue to Login".
+ */
 @Composable
 fun RegistrationScreen(
     onBackClick: () -> Unit = {},
+    onCreateAccount: suspend (firstName: String, lastName: String, email: String, password: String) -> String? =
+        { _, _, _, _ -> null },
+    onContinueToLogin: (email: String) -> Unit = {},
 ) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
@@ -29,6 +40,10 @@ fun RegistrationScreen(
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var registeredEmail by rememberSaveable { mutableStateOf<String?>(null) }
 
     val firstError = submitted && firstName.isBlank()
     val lastError = submitted && lastName.isBlank()
@@ -37,6 +52,12 @@ fun RegistrationScreen(
     val confirmError = submitted && confirm != password
     val formReady = firstName.isNotBlank() && lastName.isNotBlank() && isValidEmail(email) &&
             password.length >= 8 && confirm == password
+
+    val doneEmail = registeredEmail
+    if (doneEmail != null) {
+        RegistrationSuccess(email = doneEmail, onContinue = { onContinueToLogin(doneEmail) })
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -92,11 +113,28 @@ fun RegistrationScreen(
             Spacer(Modifier.height(81.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                AuthPrimaryButton("Create Account", ready = formReady, onClick = {
-                    submitted = true
-                })
-                if (submitted && formReady) {
-                    Text("Demo only. Registration form validated.", style = AuthType.Body)
+                AuthPrimaryButton(
+                    text = if (saving) "Creating account…" else "Create Account",
+                    ready = formReady,
+                    onClick = {
+                        submitted = true
+                        saveError = null
+                        if (formReady && !saving) {
+                            saving = true
+                            scope.launch {
+                                val error = onCreateAccount(firstName.trim(), lastName.trim(), email.trim(), password)
+                                saving = false
+                                if (error == null) {
+                                    registeredEmail = email.trim().lowercase()
+                                } else {
+                                    saveError = error
+                                }
+                            }
+                        }
+                    },
+                )
+                saveError?.let { message ->
+                    Text(message, style = AuthType.Body.copy(color = AuthTheme.Error), modifier = Modifier.fillMaxWidth())
                 }
                 Text(
                     text = buildAnnotatedString {
@@ -115,6 +153,34 @@ fun RegistrationScreen(
                 )
             }
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+/** Shown after the account is saved in Room. */
+@Composable
+private fun RegistrationSuccess(email: String, onContinue: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuthTheme.Background)
+            .systemBarsPadding()
+            .padding(horizontal = AuthTheme.ScreenHorizontalPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = AuthTheme.ContentMaxWidth).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Account created", style = AuthType.Title, modifier = Modifier.fillMaxWidth())
+            Text(
+                "Your account for $email has been saved. You can now log in.",
+                style = AuthType.Body,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            AuthPrimaryButton("Continue to Login", ready = true, onClick = onContinue)
         }
     }
 }

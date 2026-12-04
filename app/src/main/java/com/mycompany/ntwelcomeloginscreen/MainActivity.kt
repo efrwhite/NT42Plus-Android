@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.n42.auth.ForgotPasswordScreen
 import com.example.n42.auth.RegistrationScreen
+import androidx.compose.ui.text.style.TextAlign
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.AuthViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.nt42ViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
 
 // Approximate colors from the Figma screenshot.
@@ -39,6 +45,9 @@ private val green = Color(0xFF278B66)
 private val burgundy = Color(0xFFA43F55)
 private val pink = Color(0xFFCD7181)
 private val darkText = Color(0xFF202B3E)
+private val titleRose = Color(0xFF97404C) // deep rose from the NT & NT+ palette, matches the logo
+private val roseButton = Color(0xFFB9707A) // NT_1 design: tagline and Register/Login buttons
+private val pillarRose = Color(0xFFBA8989) // NT_1 design: "Nutrition Support ○ Resources ..." line
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,11 +62,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** App flow: Splash -> Welcome -> Register / Login -> Reminders (bottom navigation). */
 @Composable
 fun WelcomeLoginApp() {
-    var screen by rememberSaveable { mutableStateOf("welcome") }
+    var screen by rememberSaveable { mutableStateOf("splash") }
+    var lastRegisteredEmail by rememberSaveable { mutableStateOf("") }
 
-    BackHandler(enabled = screen != "welcome") {
+    val auth: AuthViewModel = nt42ViewModel()
+    val isReady by auth.isReady.collectAsState()
+    val currentUserId by auth.currentUserId.collectAsState()
+
+    // Leave the splash once the demo content is in Room (shown for at least a moment).
+    LaunchedEffect(isReady) {
+        if (screen == "splash" && isReady) {
+            delay(1200)
+            screen = "welcome"
+        }
+    }
+
+    // The login session lives in memory; if Android restarted the app, go back to Welcome.
+    LaunchedEffect(screen, currentUserId) {
+        if (screen == "home" && currentUserId == null) screen = "welcome"
+    }
+
+    BackHandler(enabled = screen == "login" || screen == "register" || screen == "forgotPassword") {
         screen = if (screen == "forgotPassword") "login" else "welcome"
     }
 
@@ -71,102 +99,177 @@ fun WelcomeLoginApp() {
                 .safeDrawingPadding()
         ) {
             when (screen) {
+                "splash" -> SplashScreen()
+
                 "welcome" -> WelcomeScreen(
                     onLoginClick = { screen = "login" },
-                    onRegisterClick = { screen = "register" },
-                    onPreviewClick = { screen = "demo" }
+                    onRegisterClick = { screen = "register" }
                 )
 
                 "login" -> LoginScreen(
+                    initialEmail = lastRegisteredEmail,
                     onBackClick = { screen = "welcome" },
-                    onForgotPasswordClick = { screen = "forgotPassword" }
+                    onForgotPasswordClick = { screen = "forgotPassword" },
+                    onLogin = { email, password -> auth.login(email, password) },
+                    onLoggedIn = { screen = "home" }
                 )
 
                 "forgotPassword" -> ForgotPasswordScreen(
                     onBackToLogin = { screen = "login" }
                 )
 
-                "demo" -> MainNavigationScreen(onExit = { screen = "welcome" })
-
                 "register" -> RegistrationScreen(
-                    onBackClick = { screen = "welcome" }
+                    onBackClick = { screen = "welcome" },
+                    onCreateAccount = { firstName, lastName, email, password ->
+                        auth.register(firstName, lastName, email, password)
+                    },
+                    onContinueToLogin = { email ->
+                        lastRegisteredEmail = email
+                        screen = "login"
+                    }
+                )
+
+                "home" -> MainNavigationScreen(
+                    onLogout = {
+                        auth.logout()
+                        screen = "welcome"
+                    }
                 )
             }
         }
+    }
+}
+
+/** Logo and app name while the local database gets ready. */
+@Composable
+fun SplashScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.nt_logo),
+            contentDescription = "Nourish for Two logo",
+            modifier = Modifier.size(180.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        AppTitle()
+        Spacer(modifier = Modifier.height(32.dp))
+        CircularProgressIndicator(color = titleRose)
     }
 }
 
 @Composable
 fun WelcomeScreen(
     onLoginClick: () -> Unit,
-    onRegisterClick: () -> Unit,
-    onPreviewClick: () -> Unit = {}
+    onRegisterClick: () -> Unit
 ) {
+    // Layout follows Anush's NT_1 design: logo, title, tagline, pillars, Register | Login.
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(1.2f))
 
         Image(
             painter = painterResource(R.drawable.nt_logo),
-            contentDescription = "NT+ logo",
-            modifier = Modifier.size(180.dp)
+            contentDescription = "Nourish for Two logo",
+            modifier = Modifier.size(200.dp)
         )
 
-        Spacer(modifier = Modifier.weight(3f))
+        Spacer(modifier = Modifier.weight(0.6f))
+
+        AppTitle()
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Healthy Moms, Healthy Families.",
+            color = roseButton,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Nutrition Support  ○  Resources  ○  Community  ○  Education",
+            color = pillarRose,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.weight(2f))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Button(
-                onClick = onLoginClick,
-                modifier = Modifier.heightIn(min = 48.dp),
+            OutlinedButton(
+                onClick = onRegisterClick,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, darkText),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = green,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(
-                    horizontal = 24.dp,
-                    vertical = 12.dp
-                )
+                border = BorderStroke(2.dp, roseButton),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = roseButton)
             ) {
-                Text("Login")
+                Text("Register", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
 
-            GreenButton(
-                text = "Register",
-                onClick = onRegisterClick
-            )
+            Button(
+                onClick = onLoginClick,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = roseButton,
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Login", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
         }
 
-        TextButton(
-            onClick = onPreviewClick,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text("Preview app", color = burgundy)
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(48.dp))
     }
 }
 
+/** App name: Anush's stylized "Nourish For Two" title asset (res/drawable/nt_title.png). */
+@Composable
+fun AppTitle() {
+    Image(
+        painter = painterResource(R.drawable.nt_title),
+        contentDescription = "Nourish for Two",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth(0.82f)
+    )
+}
+
+/**
+ * Local login against the account saved in Room.
+ * [onLogin] returns null on success or the error message to show.
+ */
 @Composable
 fun LoginScreen(
     onBackClick: () -> Unit,
-    onForgotPasswordClick: () -> Unit = {}
+    onForgotPasswordClick: () -> Unit = {},
+    initialEmail: String = "",
+    onLogin: suspend (email: String, password: String) -> String? = { _, _ -> "Login is not available." },
+    onLoggedIn: () -> Unit = {}
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(initialEmail) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var isLoggingIn by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -268,9 +371,11 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         GreenButton(
-            text = "Login",
+            text = if (isLoggingIn) "Logging in…" else "Login",
             onClick = {
                 when {
+                    isLoggingIn -> Unit
+
                     email.isBlank() || password.isBlank() -> {
                         errorMessage =
                             "Please enter your email and password."
@@ -282,11 +387,12 @@ fun LoginScreen(
                     }
 
                     else -> {
-                        Toast.makeText(
-                            context,
-                            "Login is not connected to authentication yet.",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        isLoggingIn = true
+                        scope.launch {
+                            val error = onLogin(email.trim(), password)
+                            isLoggingIn = false
+                            if (error == null) onLoggedIn() else errorMessage = error
+                        }
                     }
                 }
             }

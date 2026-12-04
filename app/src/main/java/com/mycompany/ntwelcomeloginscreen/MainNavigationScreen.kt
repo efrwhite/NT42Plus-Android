@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,19 +18,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.n42.study.ReminderDetailScreen
+import com.example.n42.study.ChatChannelScreen
+import com.example.n42.study.ChatListScreen
+import com.example.n42.study.CheckInScreen
 import com.example.n42.study.RemindersScreen
 import com.example.n42.study.TipDetailScreen
 import com.example.n42.study.TipsScreen
-import com.example.n42.study.getReminders
-import com.example.n42.study.getTips
+import com.example.n42.study.TriviaScreen
 import com.mycompany.ntwelcomeloginscreen.ui.theme.NTWelcomeLoginScreenTheme
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.ChatViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.CheckInViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.ProfileViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.RemindersViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.TipsViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.TriviaViewModel
+import com.mycompany.ntwelcomeloginscreen.ui.viewmodel.nt42ViewModel
 
 private val navigationPink = Color(0xFFE1A6B0)
 private val navigationSelected = Color(0xFF983D4A)
 private val pageCream = Color(0xFFF7F0EA)
-private val pageText = Color(0xFF202B3E)
 
+/** Final bottom navigation: Profile | Reminders | Chat | Tips | Trivia. */
 enum class AppTab(val label: String, @DrawableRes val icon: Int) {
     Profile("Profile", R.drawable.ic_nav_profile),
     Reminders("Reminders", R.drawable.ic_nav_reminders),
@@ -41,37 +47,68 @@ enum class AppTab(val label: String, @DrawableRes val icon: Int) {
     Trivia("Trivia", R.drawable.ic_nav_trivia)
 }
 
+/** The signed-in app. Opens on Reminders after login. */
 @Composable
-fun MainNavigationScreen(onExit: () -> Unit) {
-    var selectedName by rememberSaveable { mutableStateOf(AppTab.Profile.name) }
-    var openItemId by rememberSaveable { mutableStateOf<Int?>(null) }
+fun MainNavigationScreen(onLogout: () -> Unit) {
+    var selectedName by rememberSaveable { mutableStateOf(AppTab.Reminders.name) }
+    var checkInOpen by rememberSaveable { mutableStateOf(false) }
+    var openTipId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openChannelId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = AppTab.valueOf(selectedName)
 
-    val reminder = if (selected == AppTab.Reminders && openItemId != null) {
-        getReminders().find { it.id == openItemId }
-    } else {
-        null
-    }
-    val tip = if (selected == AppTab.Tips && openItemId != null) {
-        getTips().find { it.id == openItemId }
-    } else {
-        null
-    }
+    val remindersViewModel: RemindersViewModel = nt42ViewModel()
+    val checkInViewModel: CheckInViewModel = nt42ViewModel()
+    val profileViewModel: ProfileViewModel = nt42ViewModel()
+    val chatViewModel: ChatViewModel = nt42ViewModel()
+    val tipsViewModel: TipsViewModel = nt42ViewModel()
+    val triviaViewModel: TriviaViewModel = nt42ViewModel()
 
-    BackHandler {
+    val reminders by remindersViewModel.uiState.collectAsState()
+    val checkIn by checkInViewModel.uiState.collectAsState()
+    val profile by profileViewModel.profile.collectAsState()
+    val channels by chatViewModel.channels.collectAsState()
+    val messages by chatViewModel.messages.collectAsState()
+    val tips by tipsViewModel.tips.collectAsState()
+    val trivia by triviaViewModel.uiState.collectAsState()
+    val latestTriviaScore by triviaViewModel.latestScoreText.collectAsState()
+
+    LaunchedEffect(openChannelId) { chatViewModel.setOpenChannel(openChannelId) }
+
+    BackHandler(enabled = checkInOpen || openTipId != null || openChannelId != null || selected != AppTab.Reminders) {
         when {
-            openItemId != null -> openItemId = null
-            selected != AppTab.Profile -> selectedName = AppTab.Profile.name
-            else -> onExit()
+            checkInOpen -> checkInOpen = false
+            openTipId != null -> openTipId = null
+            openChannelId != null -> openChannelId = null
+            else -> selectedName = AppTab.Reminders.name
         }
     }
 
-    if (reminder != null) {
-        ReminderDetailScreen(reminder = reminder, onBackClick = { openItemId = null })
+    // Full-screen pages opened from a tab.
+    if (checkInOpen) {
+        CheckInScreen(
+            state = checkIn,
+            studyWeek = reminders.studyWeek,
+            onSelectAnswer = checkInViewModel::selectAnswer,
+            onNext = checkInViewModel::next,
+            onBack = checkInViewModel::back,
+            onSubmit = checkInViewModel::submit,
+            onClose = { checkInOpen = false }
+        )
         return
     }
-    if (tip != null) {
-        TipDetailScreen(tip = tip, onBackClick = { openItemId = null })
+    val openTip = tips.firstOrNull { it.id == openTipId }
+    if (selected == AppTab.Tips && openTip != null) {
+        TipDetailScreen(tip = openTip, onBackClick = { openTipId = null })
+        return
+    }
+    val openChannel = channels.firstOrNull { it.id == openChannelId }
+    if (selected == AppTab.Chat && openChannel != null) {
+        ChatChannelScreen(
+            channelName = openChannel.name,
+            messages = messages,
+            onBackClick = { openChannelId = null },
+            onSend = chatViewModel::send
+        )
         return
     }
 
@@ -80,7 +117,8 @@ fun MainNavigationScreen(onExit: () -> Unit) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             AppNavigationBar(selectedTab = selected, onTabSelected = {
-                openItemId = null
+                openTipId = null
+                openChannelId = null
                 selectedName = it.name
             })
         }
@@ -88,48 +126,43 @@ fun MainNavigationScreen(onExit: () -> Unit) {
         val contentModifier = Modifier.padding(padding)
         key(selected) {
             when (selected) {
-                AppTab.Profile -> ProfileScreen(modifier = contentModifier)
+                AppTab.Profile -> ProfileScreen(
+                    name = profile?.fullName ?: "",
+                    email = profile?.email ?: "",
+                    onLogout = onLogout,
+                    modifier = contentModifier
+                )
                 AppTab.Reminders -> RemindersScreen(
-                    onReminderClick = { openItemId = it.id },
+                    state = reminders,
+                    onCheckInClick = {
+                        checkInViewModel.start()
+                        checkInOpen = true
+                    },
+                    onMarkVitaminTaken = remindersViewModel::markVitaminTaken,
+                    modifier = contentModifier
+                )
+                AppTab.Chat -> ChatListScreen(
+                    channels = channels,
+                    onChannelClick = { openChannelId = it.id },
                     modifier = contentModifier
                 )
                 AppTab.Tips -> TipsScreen(
-                    onTipClick = { openItemId = it.id },
+                    tips = tips,
+                    onTipClick = { openTipId = it.id },
                     modifier = contentModifier
                 )
-                AppTab.Chat -> PreviewPlaceholder(
-                    title = selected.label,
-                    message = "Chat will be available here once messaging is connected.",
-                    onExit = onExit,
-                    modifier = contentModifier
-                )
-                AppTab.Trivia -> PreviewPlaceholder(
-                    title = selected.label,
-                    message = "Trivia will be available here once questions are added.",
-                    onExit = onExit,
+                AppTab.Trivia -> TriviaScreen(
+                    state = trivia,
+                    latestScoreText = latestTriviaScore,
+                    onStart = triviaViewModel::start,
+                    onSelectOption = triviaViewModel::selectOption,
+                    onNext = triviaViewModel::next,
+                    onBack = triviaViewModel::back,
+                    onDone = triviaViewModel::backToIntro,
                     modifier = contentModifier
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PreviewPlaceholder(
-    title: String,
-    message: String,
-    onExit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        TextButton(onClick = onExit) { Text("Exit preview", color = navigationSelected) }
-        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = pageText)
-        Text("App preview", color = navigationSelected, fontWeight = FontWeight.SemiBold)
-        Text(message, color = pageText)
     }
 }
 
@@ -162,12 +195,6 @@ fun AppNavigationBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) {
             }
         }
     }
-}
-
-@Preview(showBackground = true, widthDp = 390, heightDp = 844)
-@Composable
-private fun MainNavigationPreview() {
-    NTWelcomeLoginScreenTheme { MainNavigationScreen(onExit = {}) }
 }
 
 @Preview(showBackground = true, widthDp = 440)
